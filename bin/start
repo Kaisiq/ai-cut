@@ -1,0 +1,30 @@
+#!/bin/bash
+
+# Exit on error
+set -e
+
+# Ensure we're in the project root
+PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$PROJECT_ROOT"
+
+echo "🚀 Starting AIcut Server..."
+
+VENV_ACTIVATE="backend/venv/bin/activate"
+
+# 1. Activate venv (Check if setup was successful)
+if [ ! -f "$VENV_ACTIVATE" ]; then
+    echo "❌ Virtual environment not found or broken. Please run ./bin/setup first."
+    exit 1
+fi
+
+source "$VENV_ACTIVATE"
+
+# 2. Check for .env
+if [ ! -f "backend/.env" ]; then
+    echo "❌ backend/.env file missing. Run ./bin/setup to create it."
+    exit 1
+fi
+
+# 3. Start Server
+cd backend
+python3 main.py

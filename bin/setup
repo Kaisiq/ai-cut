@@ -1,0 +1,44 @@
+#!/bin/bash
+
+# Exit on error
+set -e
+
+# Ensure we're in the project root
+PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$PROJECT_ROOT"
+
+echo "🚀 AIcut Setup Started..."
+
+# 1. Check for FFmpeg
+if ! command -v ffmpeg &> /dev/null
+then
+    echo "❌ FFmpeg not found. Please install it with: sudo apt install ffmpeg"
+    exit 1
+fi
+
+# 2. Setup Virtual Environment (Check for 'activate' specifically)
+VENV_DIR="backend/venv"
+if [ ! -f "$VENV_DIR/bin/activate" ]; then
+    echo "📦 Creating/Repairing virtual environment..."
+    rm -rf "$VENV_DIR" # Remove potentially corrupted venv
+    python3 -m venv "$VENV_DIR"
+fi
+
+# 3. Install Dependencies
+echo "📥 Installing backend dependencies..."
+source "$VENV_DIR/bin/activate"
+pip install --upgrade pip
+pip install -r backend/requirements.txt
+
+# 4. Check for .env file
+if [ ! -f "backend/.env" ]; then
+    echo "🔑 Please enter your GEMINI_API_KEY (from https://aistudio.google.com/app/apikey):"
+    read -r api_key
+    echo "GEMINI_API_KEY=$api_key" > backend/.env
+    echo "✅ .env file created."
+fi
+
+# 5. Create storage directories
+mkdir -p backend/uploads backend/outputs
+
+echo "✨ Setup complete! Run './bin/start' to launch the app."

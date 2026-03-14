@@ -1,0 +1,12 @@
+version: '3.8'
+
+services:
+  aicut:
+    build: .
+    container_name: aicut
+    ports:
+      - "6789:8000"
+    volumes:
+      - ./backend/uploads:/app/backend/uploads
+      - ./backend/outputs:/app/backend/outputs
+    restart: unless-stopped

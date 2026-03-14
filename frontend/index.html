@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AIcut | Smart Highlights</title>
+    <link rel="stylesheet" href="style.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+</head>
+<body>
+    <div class="container">
+        <div style="display: flex; justify-content: space-between; align-items: center;">
+            <h1 style="margin: 0;">AIcut</h1>
+            <button id="openSettingsBtn" class="btn-secondary" style="display: flex; align-items: center; gap: 8px;">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
+                Settings
+            </button>
+        </div>
+        <p style="text-align: center; color: var(--text-muted); margin-bottom: 40px; margin-top: 10px;">
+            AI-powered highlights generator with Bulgarian subtitle support.
+        </p>
+        
+        <div class="upload-zone" id="dropZone">
+            <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color: var(--primary); margin-bottom: 15px;">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                <polyline points="17 8 12 3 7 8"></polyline>
+                <line x1="12" y1="3" x2="12" y2="15"></line>
+            </svg>
+            <p>Drag and drop your video file or click to browse</p>
+            <input type="file" id="fileInput" accept="video/*" style="display: none;">
+            
+            <div style="margin-top: 20px; text-align: left;" id="promptContainer">
+                <label for="customPrompt" style="display: block; margin-bottom: 8px; font-weight: 600; color: var(--text-muted);">Starter Prompt / Custom Instructions (Optional)</label>
+                <textarea id="customPrompt" placeholder="e.g. Focus on parts where the speaker mentions Hetzner or Pelican panel..." style="width: 100%; height: 80px; background: #222; border: 1px solid var(--border); color: white; padding: 10px; border-radius: 8px; resize: vertical; box-sizing: border-box; font-family: inherit; margin-bottom: 20px;"></textarea>
+            </div>
+            
+            <div class="controls">
+                <div style="display: flex; align-items: center; gap: 10px;">
+                    <span style="font-size: 0.9rem;">Generate</span>
+                    <input type="number" id="numClips" value="3" min="1" max="10">
+                    <span style="font-size: 0.9rem;">clips</span>
+                </div>
+                <button id="uploadBtn" class="btn-primary">Analyze Video</button>
+            </div>
+        </div>
+
+        <div class="progress-bar-container" id="progressContainer">
+            <div class="progress-bar" id="progressBar"></div>
+        </div>
+        <div id="status">Ready to process</div>
+
+        <div id="results" style="display: none;">
+            <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border); padding-bottom: 10px; margin-bottom: 25px;">
+                <h2 style="margin: 0; font-weight: 800;">Generated Highlights</h2>
+                <button id="downloadAllBtn" class="btn-success">Download All (.zip)</button>
+            </div>
+            <div id="clipsContainer" class="clips-grid"></div>
+        </div>
+    </div>
+
+    <!-- Settings Modal -->
+    <div id="settingsModal" class="modal">
+        <div class="modal-content">
+            <h3 style="margin-top: 0;">⚙️ Settings</h3>
+            <div style="margin-bottom: 20px;">
+                <label for="apiKeyInput" style="display: block; margin-bottom: 8px; font-weight: 600;">Gemini API Key</label>
+                <input type="password" id="apiKeyInput" placeholder="AIzaSy..." style="width: 100%; padding: 10px; background: #222; border: 1px solid var(--border); color: white; border-radius: 8px; box-sizing: border-box; margin-bottom: 10px;">
+                <div style="font-size: 0.85rem; color: var(--text-muted); margin: 0;">
+                    Your API key is stored locally in your browser and sent securely to the server.
+                    <br><br>
+                    <strong>How to get a key:</strong>
+                    <ol style="margin-top: 5px; padding-left: 20px;">
+                        <li>Go to <a href="https://aistudio.google.com/app/apikey" target="_blank" style="color: var(--primary);">Google AI Studio</a>.</li>
+                        <li>Sign in with your Google account.</li>
+                        <li>Click "Create API key" and copy the generated key here.</li>
+                    </ol>
+                </div>
+            </div>
+            <div class="modal-actions" style="display: flex; gap: 10px; justify-content: flex-end;">
+                <button id="closeSettingsBtn" class="btn-secondary">Cancel</button>
+                <button id="saveSettingsBtn" class="btn-primary">Save Key</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Subtitle Editor Modal (simple) -->
+    <div id="subtitleModal" class="modal">
+        <div class="modal-content">
+            <h3>Edit Subtitles (Bulgarian)</h3>
+            <div id="subtitleList"></div>
+            <div class="modal-actions">
+                <button id="closeModal" class="btn-secondary">Close</button>
+                <button id="saveSubtitles" class="btn-primary">Burn Subtitles (TBD)</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <script src="script.js"></script>
+</body>
+</html>
