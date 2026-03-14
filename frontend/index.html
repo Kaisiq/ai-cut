@@ -22,6 +22,11 @@
             AI-powered highlights generator with Bulgarian subtitle support.
         </p>
         
+        <div id="activeSession" class="active-session-banner">
+            <span>You have an ongoing analysis session.</span>
+            <button id="clearSessionBtn" class="btn-secondary btn-small">Start New</button>
+        </div>
+
         <div class="upload-zone" id="dropZone">
             <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color: var(--primary); margin-bottom: 15px;">
                 <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
@@ -50,6 +55,10 @@
             <div class="progress-bar" id="progressBar"></div>
         </div>
         <div id="status">Ready to process</div>
+        <div id="spinner" class="spinner"></div>
+        <div style="text-align: center; margin-bottom: 20px;">
+            <button id="cancelBtn" class="btn-danger btn-small" style="display: none;">Cancel Current Task</button>
+        </div>
 
         <div id="results" style="display: none;">
             <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border); padding-bottom: 10px; margin-bottom: 25px;">
@@ -93,6 +102,18 @@
             <div class="modal-actions">
                 <button id="closeModal" class="btn-secondary">Close</button>
                 <button id="saveSubtitles" class="btn-primary">Burn Subtitles (TBD)</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Cancel Confirmation Modal -->
+    <div id="cancelModal" class="modal">
+        <div class="modal-content" style="max-width: 400px; text-align: center;">
+            <h3>Cancel Task?</h3>
+            <p>Are you sure you want to stop the current process? This will discard any progress.</p>
+            <div class="modal-actions" style="justify-content: center; gap: 15px; margin-top: 25px;">
+                <button id="confirmCancelBtn" class="btn-danger">Yes, Cancel</button>
+                <button id="closeCancelModalBtn" class="btn-secondary">No, Keep Working</button>
             </div>
         </div>
     </div>

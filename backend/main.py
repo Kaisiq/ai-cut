@@ -90,6 +90,8 @@ async def complete_upload(
 @app.get("/status/{task_id}")
 async def get_status(task_id: str):
     task_dir = os.path.join(OUTPUT_DIR, task_id)
+    if os.path.exists(os.path.join(task_dir, "cancelled.txt")):
+        return {"status": "cancelled"}
     if not os.path.exists(task_dir): return {"status": "pending"}
     if os.path.exists(os.path.join(task_dir, "error.txt")):
         with open(os.path.join(task_dir, "error.txt"), "r") as f:
@@ -101,6 +103,20 @@ async def get_status(task_id: str):
                 clips = json.load(f)
             return {"status": "completed", "clips": clips}
     return {"status": "processing"}
+
+@app.post("/cancel/{task_id}")
+async def cancel_task(task_id: str):
+    task_dir = os.path.join(OUTPUT_DIR, task_id)
+    os.makedirs(task_dir, exist_ok=True)
+    with open(os.path.join(task_dir, "cancelled.txt"), "w") as f:
+        f.write("cancelled")
+    
+    # Also clean up any partial uploads
+    chunk_dir = os.path.join(UPLOAD_DIR, f"{task_id}_chunks")
+    if os.path.exists(chunk_dir):
+        shutil.rmtree(chunk_dir)
+        
+    return {"status": "ok", "message": "Task marked for cancellation."}
 
 @app.post("/recut/{task_id}/{clip_id}")
 async def recut_clip(task_id: str, clip_id: int, start: str = Form(...), end: str = Form(...)):

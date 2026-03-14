@@ -11,6 +11,14 @@ const downloadAllBtn = document.getElementById('downloadAllBtn');
 const subtitleModal = document.getElementById('subtitleModal');
 const subtitleList = document.getElementById('subtitleList');
 const closeModal = document.getElementById('closeModal');
+const spinner = document.getElementById('spinner');
+const activeSession = document.getElementById('activeSession');
+const clearSessionBtn = document.getElementById('clearSessionBtn');
+
+const cancelBtn = document.getElementById('cancelBtn');
+const cancelModal = document.getElementById('cancelModal');
+const confirmCancelBtn = document.getElementById('confirmCancelBtn');
+const closeCancelModalBtn = document.getElementById('closeCancelModalBtn');
 
 const openSettingsBtn = document.getElementById('openSettingsBtn');
 const settingsModal = document.getElementById('settingsModal');
@@ -19,7 +27,13 @@ const saveSettingsBtn = document.getElementById('saveSettingsBtn');
 const apiKeyInput = document.getElementById('apiKeyInput');
 const customPrompt = document.getElementById('customPrompt');
 
+// Load settings
 apiKeyInput.value = localStorage.getItem('gemini_api_key') || '';
+numClipsInput.value = localStorage.getItem('lastNumClips') || '3';
+customPrompt.value = localStorage.getItem('lastCustomPrompt') || '';
+
+numClipsInput.onchange = () => localStorage.setItem('lastNumClips', numClipsInput.value);
+customPrompt.oninput = () => localStorage.setItem('lastCustomPrompt', customPrompt.value);
 
 openSettingsBtn.onclick = () => settingsModal.style.display = 'block';
 closeSettingsBtn.onclick = () => settingsModal.style.display = 'none';
@@ -30,36 +44,126 @@ saveSettingsBtn.onclick = () => {
 
 let currentTaskId = null;
 let currentClips = [];
+let abortUpload = false;
+let pollInterval = null;
+
+// Persistence: Check for existing task on load
+window.addEventListener('DOMContentLoaded', () => {
+    const savedTaskId = localStorage.getItem('currentTaskId');
+    const savedFilename = localStorage.getItem('currentFilename');
+    const isUploading = localStorage.getItem('uploadInProgress') === 'true';
+
+    if (savedTaskId) {
+        currentTaskId = savedTaskId;
+        if (isUploading) {
+            showActiveSessionBanner(`Upload interrupted: ${savedFilename}. Please select the file again to resume.`);
+            statusEl.textContent = "Upload interrupted. Select the same file to continue.";
+        } else {
+            showActiveSessionBanner(`Ongoing session: ${savedFilename}`);
+            startPolling(currentTaskId);
+        }
+    }
+});
+
+function showActiveSessionBanner(text) {
+    activeSession.style.display = 'flex';
+    if (text) {
+        activeSession.querySelector('span').textContent = text;
+    }
+}
+
+function hideActiveSessionBanner() {
+    activeSession.style.display = 'none';
+}
+
+clearSessionBtn.onclick = () => {
+    resetAppState();
+};
+
+function resetAppState() {
+    if (pollInterval) clearInterval(pollInterval);
+    localStorage.removeItem('currentTaskId');
+    localStorage.removeItem('currentFilename');
+    localStorage.removeItem('uploadInProgress');
+    currentTaskId = null;
+    hideActiveSessionBanner();
+    statusEl.textContent = "Ready to process";
+    resultsDiv.style.display = 'none';
+    progressContainer.style.display = 'none';
+    spinner.style.display = 'none';
+    cancelBtn.style.display = 'none';
+    uploadBtn.disabled = false;
+    dropZone.style.display = 'block';
+    abortUpload = true;
+}
+
+// Cancel Logic
+cancelBtn.onclick = () => cancelModal.style.display = 'block';
+closeCancelModalBtn.onclick = () => cancelModal.style.display = 'none';
+
+confirmCancelBtn.onclick = async () => {
+    cancelModal.style.display = 'none';
+    if (currentTaskId) {
+        try {
+            await fetch(`/cancel/${currentTaskId}`, { method: 'POST' });
+        } catch (e) {
+            console.error("Failed to notify server of cancellation", e);
+        }
+    }
+    resetAppState();
+};
 
 dropZone.addEventListener('click', (e) => {
     if (e.target.tagName.toLowerCase() !== 'textarea' && e.target.tagName.toLowerCase() !== 'input' && e.target.tagName.toLowerCase() !== 'button') {
         fileInput.click();
     }
 });
-fileInput.addEventListener('change', () => { if (fileInput.files.length) statusEl.textContent = `Selected: ${fileInput.files[0].name}`; });
 
-uploadBtn.addEventListener('click', async () => {
+fileInput.addEventListener('change', () => {
+    if (fileInput.files.length) {
+        const file = fileInput.files[0];
+        statusEl.textContent = `Selected: ${file.name}`;
+        
+        const savedFilename = localStorage.getItem('currentFilename');
+        const isUploading = localStorage.getItem('uploadInProgress') === 'true';
+        if (isUploading && file.name === savedFilename) {
+             performUpload(file);
+        }
+    }
+});
+
+uploadBtn.addEventListener('click', () => {
+    const file = fileInput.files[0];
+    if (!file) { alert("Please select a video file."); return; }
+    performUpload(file);
+});
+
+async function performUpload(file) {
     const apiKey = localStorage.getItem('gemini_api_key');
     if (!apiKey) {
         settingsModal.style.display = 'block';
         alert("Please provide your Gemini API Key in the settings first.");
         return;
     }
-    const file = fileInput.files[0];
-    if (!file) { alert("Please select a video file."); return; }
     
+    abortUpload = false;
     uploadBtn.disabled = true;
+    cancelBtn.style.display = 'inline-block';
     progressContainer.style.display = 'block';
     progressBar.style.width = '0%';
     
-    // Create a stable task ID based on file metadata so we can resume
     const rawId = `${file.name}-${file.size}-${file.lastModified}`;
     const taskId = btoa(encodeURIComponent(rawId)).replace(/[^a-zA-Z0-9]/g, '').substring(0, 32);
     
-    const chunkSize = 5 * 1024 * 1024; // 5MB chunks
+    currentTaskId = taskId;
+    localStorage.setItem('currentTaskId', taskId);
+    localStorage.setItem('currentFilename', file.name);
+    localStorage.setItem('uploadInProgress', 'true');
+    showActiveSessionBanner(`Uploading: ${file.name}...`);
+
+    const chunkSize = 5 * 1024 * 1024;
     const totalChunks = Math.ceil(file.size / chunkSize);
     
-    // 1. Check resume status
     statusEl.textContent = "Checking upload status...";
     let uploadedChunks = [];
     try {
@@ -67,11 +171,12 @@ uploadBtn.addEventListener('click', async () => {
         const data = await res.json();
         uploadedChunks = data.uploaded_chunks || [];
     } catch (e) {
-        console.warn("Could not fetch resume status, starting from scratch.");
+        console.warn("Could not fetch resume status");
     }
 
-    // 2. Upload missing chunks
     for (let i = 0; i < totalChunks; i++) {
+        if (abortUpload) return;
+        
         if (uploadedChunks.includes(i)) {
             updateProgress(i + 1, totalChunks);
             continue;
@@ -84,7 +189,7 @@ uploadBtn.addEventListener('click', async () => {
         let success = false;
         let retries = 3;
         
-        while (!success && retries > 0) {
+        while (!success && retries > 0 && !abortUpload) {
             try {
                 const formData = new FormData();
                 formData.append('task_id', taskId);
@@ -98,19 +203,20 @@ uploadBtn.addEventListener('click', async () => {
             } catch (e) {
                 retries--;
                 if (retries === 0) {
-                    statusEl.textContent = "Upload failed. Check your connection and try again (it will resume where it left off).";
+                    statusEl.textContent = "Upload failed. Check your connection.";
                     uploadBtn.disabled = false;
                     return;
                 }
-                statusEl.textContent = `Retrying part ${i + 1}... (${retries} attempts left)`;
-                await new Promise(r => setTimeout(r, 2000)); // wait 2s before retry
+                statusEl.textContent = `Retrying part ${i + 1}... (${retries} retries)`;
+                await new Promise(r => setTimeout(r, 2000));
             }
         }
         updateProgress(i + 1, totalChunks);
     }
 
-    // 3. Complete upload
-    statusEl.textContent = "Assembling video on server... (Please wait)";
+    if (abortUpload) return;
+
+    statusEl.textContent = "Assembling video on server...";
     try {
         const completeData = new FormData();
         completeData.append('task_id', taskId);
@@ -124,13 +230,14 @@ uploadBtn.addEventListener('click', async () => {
         const data = await res.json();
         if (!res.ok) throw new Error(data.detail || "Merge failed");
         
-        currentTaskId = data.task_id;
+        localStorage.setItem('uploadInProgress', 'false');
+        showActiveSessionBanner(`Analyzing: ${file.name}`);
         startPolling(currentTaskId);
     } catch (e) {
         statusEl.textContent = "Failed to assemble video: " + e.message;
         uploadBtn.disabled = false;
     }
-});
+}
 
 function updateProgress(uploaded, total) {
     const percent = Math.round((uploaded / total) * 100);
@@ -138,26 +245,67 @@ function updateProgress(uploaded, total) {
 }
 
 function startPolling(taskId) {
-    statusEl.textContent = "Analyzing Bulgarian content...";
-    const poll = setInterval(async () => {
-        const res = await fetch(`/status/${taskId}`);
-        const data = await res.json();
-        if (data.status === 'completed') {
-            clearInterval(poll);
-            currentClips = data.clips;
-            displayResults(taskId, data.clips);
-        } else if (data.status === 'error') {
-            clearInterval(poll);
-            statusEl.textContent = `Error: ${data.message}`;
+    statusEl.textContent = "Checking status...";
+    spinner.style.display = 'block';
+    cancelBtn.style.display = 'inline-block';
+    uploadBtn.disabled = true;
+    dropZone.style.display = 'none';
+    
+    if (pollInterval) clearInterval(pollInterval);
+    
+    const checkStatus = async () => {
+        try {
+            const res = await fetch(`/status/${taskId}`);
+            if (!res.ok) {
+                 if (res.status === 404) {
+                    resetAppState();
+                    statusEl.textContent = "Session not found.";
+                 }
+                 return;
+            }
+            const data = await res.json();
+            if (data.status === 'completed') {
+                clearInterval(pollInterval);
+                spinner.style.display = 'none';
+                cancelBtn.style.display = 'none';
+                currentClips = data.clips;
+                displayResults(taskId, data.clips);
+                hideActiveSessionBanner();
+            } else if (data.status === 'cancelled') {
+                resetAppState();
+                statusEl.textContent = "Task was cancelled.";
+            } else if (data.status === 'error') {
+                clearInterval(pollInterval);
+                spinner.style.display = 'none';
+                cancelBtn.style.display = 'none';
+                statusEl.textContent = `Error: ${data.message}`;
+                uploadBtn.disabled = false;
+                dropZone.style.display = 'block';
+                hideActiveSessionBanner();
+                localStorage.removeItem('currentTaskId');
+                localStorage.removeItem('uploadInProgress');
+            } else if (data.status === 'processing') {
+                statusEl.textContent = "AI is analyzing the video... This may take a few minutes.";
+            } else if (data.status === 'pending') {
+                statusEl.textContent = "Waiting for server to start processing...";
+            }
+        } catch (e) {
+            console.error("Polling error:", e);
         }
-    }, 5000);
+    };
+
+    checkStatus();
+    pollInterval = setInterval(checkStatus, 5000);
 }
 
 function displayResults(taskId, clips) {
     statusEl.textContent = "Processing complete!";
     progressBar.style.width = '100%';
+    progressContainer.style.display = 'block';
     resultsDiv.style.display = "block";
     uploadBtn.disabled = false;
+    cancelBtn.style.display = 'none';
+    dropZone.style.display = 'none';
     clipsContainer.innerHTML = "";
     clips.forEach(clip => {
         const clipId = clip.filename.split('_')[1].split('.')[0];
